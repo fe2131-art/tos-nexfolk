@@ -1,0 +1,180 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # nexfolk 0.9.0 is a self-hosted address
+    # book for families and small groups in
+    # one container on your TerraMaster NAS:
+    # a web UI at http://<NAS>:18997/ with
+    # several address books per person,
+    # shared with other accounts to read or
+    # edit, birthdays and anniversaries,
+    # vCard import and export, and a CardDAV
+    # server under /dav/ for phones and
+    # address book programs. Packaged
+    # unmodified from the upstream author's
+    # official Docker Hub image
+    # derkezorm/nexfolk:0.9.0, version-pinned
+    # for amd64 and arm64 (verified from the
+    # Docker Hub API), not latest. One
+    # FastAPI container with an embedded
+    # SQLite database; no external database
+    # or service is needed. Licence:
+    # AGPL-3.0 (upstream LICENSE bundled
+    # verbatim as upstream-LICENSE.txt).
+    # nexfolk is a trademark of its owner
+    # and the name is not used to endorse
+    # this package. Upstream calls this an
+    # early release and advises keeping a
+    # backup; scheduled and manual backups
+    # are built in.
+    image: derkezorm/nexfolk:0.9.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # One mount: the whole app data folder
+    # is /data inside the container. It
+    # holds the SQLite database nexfolk.db,
+    # contact photos, the server's own
+    # secret key (secret.key, made randomly
+    # at first start with mode 600), logs
+    # under logs/, backups and any language
+    # files you add. Privacy: accounts,
+    # password hashes, contacts, photos,
+    # device passwords and the credentials
+    # of sources you connect (stored
+    # encrypted with the secret key) live
+    # only in this folder. The log file in
+    # this folder also contains the first
+    # start setup code line described
+    # below, so treat this folder and any
+    # backup of it as a secret; deleting
+    # the folder deletes the data. Keep it
+    # on a local disk, never a network
+    # share: SQLite locking is not reliable
+    # over SMB or NFS.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__:/data
+    # Web UI and CardDAV are this one
+    # published port: http://<NAS>:18997/
+    # (8000 inside the container). Plain
+    # HTTP.
+    # Authentication: no fixed or default
+    # credential is packaged, and no setup
+    # token is set in this file. On first
+    # start nexfolk makes a random setup
+    # code, new at every start until the
+    # first account exists, and writes it
+    # to the container log. Open the TOS
+    # Container Manager, select this
+    # container and read its Logs to find
+    # the line "The setup code is ...",
+    # then open http://<NAS>:18997/ and
+    # create the first account with that
+    # code; it becomes the operator. Only
+    # someone who can read the container
+    # log can claim the instance, and
+    # wrong codes are throttled like
+    # sign-ins. If the container restarts
+    # before you finish, read the new code
+    # from the log again. Further accounts
+    # come by invitation only; there is no
+    # public sign-up. Optional TOTP second
+    # factor and passkeys are available.
+    # CardDAV answers over HTTPS only, so
+    # a device password never crosses the
+    # network in the clear: phones need an
+    # HTTPS reverse proxy in front of this
+    # port, its address named in
+    # NEXFOLK_TRUSTED_PROXIES and the
+    # public address set in NEXFOLK_PUBLIC_URL
+    # or under Settings, Server, Sign-in.
+    # The web UI itself works over plain
+    # HTTP, so keep port 18997 on a trusted
+    # LAN only and never expose it to the
+    # internet or forward it through your
+    # router; use the HTTPS reverse proxy
+    # for any wider access.
+    ports:
+      - "18997:8000"
+    # No setup token, secret key or other
+    # credential is configured: the setup
+    # code is generated per start as above
+    # and the secret key is generated into
+    # the data folder. NEXFOLK_DAV_ALLOW_HTTP
+    # stays false, its upstream default, so
+    # CardDAV refuses plain HTTP.
+    # NEXFOLK_PUSH_RELAY is emptied: the
+    # upstream default names the author's
+    # push relay for an iOS app, and this
+    # package sends nothing there. No mail
+    # server, OIDC provider, Immich or
+    # CardDAV source is configured.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - PUID=1000
+      - PGID=1000
+      - NEXFOLK_DAV_ALLOW_HTTP=false
+      - NEXFOLK_PUSH_RELAY=
+    # Runs as the unprivileged user
+    # 1000:1000 from the first process; no
+    # root phase. Upstream's entrypoint
+    # normally starts as root only to fix
+    # /data ownership to PUID:PGID and then
+    # drops to the nexfolk user, and it
+    # explicitly supports being started
+    # directly as a non-root user instead
+    # ("Started without root already:
+    # nothing to fix"), which is what this
+    # package does; upstream also refuses
+    # PUID or PGID 0. Everything nexfolk
+    # writes is inside /data (the app data
+    # folder above: database, photos,
+    # secret key, logs, backups), and it
+    # listens on the unprivileged port
+    # 8000, so no root operation is needed.
+    # The app data folder must be writable
+    # by uid/gid 1000. No privileged mode,
+    # host networking or devices are used.
+    user: "1000:1000"
+    # Real probe, the same one the image
+    # itself declares: /api/health answers
+    # 200 with the app name and version
+    # once the server is up.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    # Third-party API disclosure: nexfolk
+    # sends no telemetry or analytics. Its
+    # update check is on by default but
+    # asks GitHub for the newest release
+    # only when the operator opens the
+    # About page, at most once a day, and
+    # sends nothing but the question itself
+    # (no names, contacts or settings); the
+    # operator can switch it off there. As
+    # packaged it otherwise contacts outside
+    # systems only for things you configure
+    # or trigger yourself: mail through a
+    # mail server you set up, sign-in
+    # through an OpenID Connect provider
+    # you add, importing or syncing contacts
+    # from iCloud, Google or another
+    # CardDAV server you connect, picking a
+    # contact photo from your own Immich,
+    # connecting another nex app, and
+    # birthday reminders to a browser push
+    # service (Google, Apple, Mozilla or
+    # Microsoft) for a browser you
+    # subscribed, encrypted so the push
+    # service cannot read them. The push
+    # relay is disabled in this package,
+    # and nothing is sent to the nexfolk
+    # project or this package's publisher.
+
+x-app-meta:
+  web:
+    port: 18997
+    protocol: http
